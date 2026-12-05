@@ -1,0 +1,6 @@
+{
+  "name": "BusyShield",
+  "description": "Smart CallScreeningService app that declines non-VIP calls during Busy Mode and sends polite Gemini-generated SMS auto-replies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
