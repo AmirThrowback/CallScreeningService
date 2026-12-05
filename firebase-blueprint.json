@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user BusyShield profile and Busy Mode configuration.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase Auth UID owning this settings document."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address."
+        },
+        "busyEnabled": {
+          "type": "boolean",
+          "description": "Whether Busy Mode call screening is active."
+        },
+        "busyReason": {
+          "type": "string",
+          "description": "Reason why the user is currently busy."
+        },
+        "freeTime": {
+          "type": "string",
+          "description": "When the user expects to be free."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (clients write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (clients write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "busyEnabled", "busyReason", "freeTime", "createdAt", "updatedAt"]
+    },
+    "VipContactDoc": {
+      "title": "VipContactDoc",
+      "description": "VIP contact allowed to bypass Busy Mode call screening.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "VIP contact display label."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Formatted phone number."
+        },
+        "normalizedDigits": {
+          "type": "string",
+          "description": "Normalized digit string for caller ID matching."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["userId", "name", "phoneNumber", "normalizedDigits", "createdAt", "updatedAt"]
+    },
+    "CallLogDoc": {
+      "title": "CallLogDoc",
+      "description": "Immutable record of an incoming call handled by BusyShield.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Incoming caller phone number."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional VIP display name if matched."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["DECLINED_AUTO_REPLIED", "ALLOWED_VIP", "AUTO_REPLY_FAILED"],
+          "description": "Screening outcome."
+        },
+        "replyMessage": {
+          "type": "string",
+          "description": "Optional SMS auto-reply text sent to the caller."
+        },
+        "usedFallback": {
+          "type": "boolean",
+          "description": "True if offline fallback SMS template was used instead of Gemini."
+        },
+        "errorNote": {
+          "type": "string",
+          "description": "Optional diagnostic message if SMS dispatch failed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when logged."
+        }
+      },
+      "required": ["userId", "phoneNumber", "action", "usedFallback", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User profile and Busy Mode settings document."
+    },
+    "/users/{userId}/vips/{vipId}": {
+      "schema": { "$ref": "#/entities/VipContactDoc" },
+      "description": "User-owned VIP allowlist contacts."
+    },
+    "/users/{userId}/callLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CallLogDoc" },
+      "description": "User-owned screened call audit log."
+    }
+  }
+}

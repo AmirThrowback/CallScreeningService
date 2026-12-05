@@ -39,4 +39,11 @@
     <string name="cd_ai_spark">Gemini AI reply preview</string>
     <string name="cd_add_vip">Add VIP contact</string>
     <string name="cd_pick_contact">Pick from contacts</string>
+    <string name="auth_title">Sign in to BusyShield</string>
+    <string name="auth_subtitle">Sync your Busy Mode schedule, VIP allowlist, and screened call history securely across devices.</string>
+    <string name="auth_button">Sign in with Google</string>
+    <string name="auth_checking">Checking Google session…</string>
+    <string name="sign_out_button">Sign out</string>
+    <string name="cloud_synced_label">Cloud Synced</string>
+    <string name="cd_sign_out">Sign out of Google account</string>
 </resources>

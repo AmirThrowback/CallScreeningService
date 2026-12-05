@@ -12,7 +12,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,27 +22,36 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -67,6 +76,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun BusyShieldScreen(
     viewModel: BusyShieldViewModel,
+    userEmailOrName: String,
+    onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -77,13 +88,21 @@ fun BusyShieldScreen(
     val busyState by viewModel.busyState.collectAsStateWithLifecycle()
     val previewState by viewModel.previewState.collectAsStateWithLifecycle()
     val systemStatus by viewModel.systemStatus.collectAsStateWithLifecycle()
+    val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
 
     var showAddVipDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(cloudSyncState) {
+        if (cloudSyncState is CloudSyncState.Error) {
+            snackbarHostState.showSnackbar((cloudSyncState as CloudSyncState.Error).message)
+            viewModel.dismissSyncError()
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshSystemStatus()
+                viewModel.refreshSystemStatus(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -93,13 +112,13 @@ fun BusyShieldScreen(
     val roleLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
-        viewModel.refreshSystemStatus()
+        viewModel.refreshSystemStatus(context)
     }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        viewModel.refreshSystemStatus()
+        viewModel.refreshSystemStatus(context)
         if (!granted) {
             coroutineScope.launch {
                 snackbarHostState.showSnackbar("SMS permission is needed to send auto-replies.")
@@ -110,7 +129,7 @@ fun BusyShieldScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
-        viewModel.refreshSystemStatus()
+        viewModel.refreshSystemStatus(context)
     }
 
     val requestCallScreeningRole: () -> Unit = {
@@ -176,6 +195,30 @@ fun BusyShieldScreen(
                         Text(
                             text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.headlineLarge
+                        )
+                        if (userEmailOrName.isNotBlank()) {
+                            Text(
+                                text = userEmailOrName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    CloudSyncBadge(state = cloudSyncState)
+                    IconButton(
+                        onClick = onSignOutClick,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("sign_out_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Logout,
+                            contentDescription = stringResource(R.string.cd_sign_out),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -312,6 +355,51 @@ fun BusyShieldScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun CloudSyncBadge(state: CloudSyncState) {
+    val (icon, label, tint) = when (state) {
+        CloudSyncState.Synced -> Triple(
+            Icons.Outlined.CloudDone,
+            stringResource(R.string.cloud_synced_label),
+            MaterialTheme.colorScheme.secondary
+        )
+        CloudSyncState.Syncing -> Triple(
+            Icons.Outlined.CloudSync,
+            "Syncing",
+            MaterialTheme.colorScheme.primary
+        )
+        is CloudSyncState.Error -> Triple(
+            Icons.Outlined.CloudOff,
+            "Sync Error",
+            MaterialTheme.colorScheme.error
+        )
+    }
+
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = tint.copy(alpha = 0.14f),
+        modifier = Modifier.padding(end = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = tint
+            )
+        }
     }
 }
 

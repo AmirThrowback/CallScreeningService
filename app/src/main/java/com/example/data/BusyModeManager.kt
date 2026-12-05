@@ -132,6 +132,26 @@ class BusyModeManager private constructor(private val appContext: Context) {
         }
     }
 
+    suspend fun syncSettingsFromCloud(enabled: Boolean, reason: String, freeTime: String) {
+        appContext.busyModeDataStore.edit { prefs ->
+            prefs[KEY_BUSY_ENABLED] = enabled
+            prefs[KEY_BUSY_REASON] = reason
+            prefs[KEY_FREE_TIME] = freeTime
+        }
+    }
+
+    suspend fun replaceVipContacts(vips: List<VipContact>) {
+        appContext.busyModeDataStore.edit { prefs ->
+            prefs[KEY_VIP_LIST] = encodeVipContacts(vips)
+        }
+    }
+
+    suspend fun replaceCallLogs(logs: List<ScreenedCallLog>) {
+        appContext.busyModeDataStore.edit { prefs ->
+            prefs[KEY_CALL_LOGS] = encodeCallLogs(logs.take(MAX_LOG_ENTRIES))
+        }
+    }
+
     companion object {
         private const val DEFAULT_REASON = "In a focused meeting"
         private const val DEFAULT_FREE_TIME = "in 45 minutes"

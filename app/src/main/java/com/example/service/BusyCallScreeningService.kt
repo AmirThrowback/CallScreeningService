@@ -18,10 +18,13 @@ import com.example.MainActivity
 import com.example.R
 import com.example.ai.GeminiAutoReplyClient
 import com.example.ai.configureAppCheck
+import com.example.data.BusyFirestoreRepository
 import com.example.data.BusyModeManager
 import com.example.data.BusyModeState
 import com.example.data.ScreenedCallAction
 import com.example.data.ScreenedCallLog
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -53,14 +56,14 @@ class BusyCallScreeningService : CallScreeningService() {
         if (matchedVip != null) {
             Log.i(TAG, "Allowing VIP call from ${matchedVip.name}")
             respondToCall(callDetails, CallResponse.Builder().build())
+            val vipEntry = ScreenedCallLog(
+                phoneNumber = callerNumber.ifBlank { matchedVip.phoneNumber },
+                displayName = matchedVip.name,
+                action = ScreenedCallAction.ALLOWED_VIP
+            )
             manager.serviceScope.launch {
-                manager.appendCallLog(
-                    ScreenedCallLog(
-                        phoneNumber = callerNumber.ifBlank { matchedVip.phoneNumber },
-                        displayName = matchedVip.name,
-                        action = ScreenedCallAction.ALLOWED_VIP
-                    )
-                )
+                manager.appendCallLog(vipEntry)
+                syncCallLogToFirestore(applicationContext, vipEntry)
             }
             return
         }
@@ -92,13 +95,13 @@ class BusyCallScreeningService : CallScreeningService() {
         state: BusyModeState
     ) {
         if (callerNumber.isBlank()) {
-            manager.appendCallLog(
-                ScreenedCallLog(
-                    phoneNumber = "Private / Unknown",
-                    action = ScreenedCallAction.AUTO_REPLY_FAILED,
-                    errorNote = "Caller number hidden; SMS auto-reply skipped."
-                )
+            val failedEntry = ScreenedCallLog(
+                phoneNumber = "Private / Unknown",
+                action = ScreenedCallAction.AUTO_REPLY_FAILED,
+                errorNote = "Caller number hidden; SMS auto-reply skipped."
             )
+            manager.appendCallLog(failedEntry)
+            syncCallLogToFirestore(context, failedEntry)
             return
         }
 
@@ -118,26 +121,37 @@ class BusyCallScreeningService : CallScreeningService() {
 
         val smsResult = SmsSender.sendSms(context, callerNumber, replyText)
         if (smsResult.isSuccess) {
-            manager.appendCallLog(
-                ScreenedCallLog(
-                    phoneNumber = callerNumber,
-                    action = ScreenedCallAction.DECLINED_AUTO_REPLIED,
-                    replyMessage = replyText,
-                    usedFallback = usedFallback
-                )
+            val entry = ScreenedCallLog(
+                phoneNumber = callerNumber,
+                action = ScreenedCallAction.DECLINED_AUTO_REPLIED,
+                replyMessage = replyText,
+                usedFallback = usedFallback
             )
+            manager.appendCallLog(entry)
+            syncCallLogToFirestore(context, entry)
             postCallScreenedNotification(context, callerNumber, replyText)
         } else {
             val errorMsg = smsResult.exceptionOrNull()?.localizedMessage ?: "Failed to send SMS"
-            manager.appendCallLog(
-                ScreenedCallLog(
-                    phoneNumber = callerNumber,
-                    action = ScreenedCallAction.AUTO_REPLY_FAILED,
-                    replyMessage = replyText,
-                    usedFallback = usedFallback,
-                    errorNote = errorMsg
-                )
+            val entry = ScreenedCallLog(
+                phoneNumber = callerNumber,
+                action = ScreenedCallAction.AUTO_REPLY_FAILED,
+                replyMessage = replyText,
+                usedFallback = usedFallback,
+                errorNote = errorMsg
             )
+            manager.appendCallLog(entry)
+            syncCallLogToFirestore(context, entry)
+        }
+    }
+
+    private suspend fun syncCallLogToFirestore(context: Context, entry: ScreenedCallLog) {
+        val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull()
+        if (!uid.isNullOrBlank()) {
+            runCatching {
+                BusyFirestoreRepository(context).appendCallLog(uid, entry)
+            }.onFailure {
+                Log.w(TAG, "Background Firestore log sync skipped: ${it.localizedMessage}")
+            }
         }
     }
 
